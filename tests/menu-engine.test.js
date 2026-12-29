@@ -19,6 +19,24 @@ test("menu search returns only records with source prices", () => {
   }
 });
 
+test("Kazakh Latin transliteration finds menu items through database synonyms", () => {
+  const rows = searchMenu({ query: "tauyk", limit: 10 });
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((item) => item.id && Number.isFinite(item.price_kzt)));
+});
+
+test("every menu item has a unique id, a known restaurant and a valid source price", () => {
+  const ids = new Set();
+  const restaurants = new Set(getRestaurants().map((restaurant) => restaurant.name));
+  const allItems = searchMenu({ limit: 30 });
+  assert.ok(allItems.every((item) => item.id && item.name && restaurants.has(item.restaurant)));
+  assert.ok(allItems.every((item) => Number.isFinite(item.price_kzt) && item.price_kzt > 0));
+  for (const item of allItems) {
+    assert.ok(!ids.has(item.id));
+    ids.add(item.id);
+  }
+});
+
 test("an invented item is not returned as an exact menu item", () => {
   assert.equal(findMenuItem("ананасовая пицца из Sarqyt"), null);
 });
