@@ -11,6 +11,13 @@ test("Russian recommendation respects cuisine, group size, budget and non-spicy 
   assert.ok(result.results?.every((item) => item.price_kzt <= 15000 && item.spiciness === "неострое"));
 });
 
+test("Russian Kazakh-cuisine request does not treat cuisine words as dish keywords", async () => {
+  const result = await handleMessage("Нас 3 человека, бюджет до 15000 тенге, хотим казахскую кухню, неострое");
+  assert.ok(result.results?.length > 0);
+  assert.ok(result.results.every((item) => item.restaurant.toLowerCase().includes("sarqyt")));
+  assert.ok(result.results.every((item) => item.price_kzt <= 15000 && item.spiciness === "неострое"));
+});
+
 test("an unrealistic budget returns no menu recommendations", async () => {
   const result = await handleMessage("На 3 человека, бюджет 500 тенге");
   assert.match(result.reply, /Не нашёл подходящих позиций/);
