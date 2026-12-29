@@ -210,6 +210,8 @@ export async function handleMessage(rawMessage, session = {}) {
     session.fulfillment = "";
     session.address = "";
     session.time = "";
+    session.pendingItem = null;
+    session.pendingQuantity = 0;
     return { reply: "Оформление отменено. Могу подобрать другие блюда." };
   }
 
@@ -220,6 +222,25 @@ export async function handleMessage(rawMessage, session = {}) {
       handoff: true,
       order: session.cart.length ? makeOrder(session) : null
     };
+  }
+
+  if (session.step === "awaiting_budget_consent") {
+    if (isYes(message) && session.pendingItem) {
+      const projected = cartTotal(session) + session.pendingItem.price_kzt * session.pendingQuantity;
+      addToCart(session, session.pendingItem, session.pendingQuantity);
+      session.budget = projected;
+      session.pendingItem = null;
+      session.pendingQuantity = 0;
+      session.step = null;
+      return { reply: "Хорошо, Вы согласились увеличить лимит до " + projected.toLocaleString("ru-RU") + " ₸. Добавил блюдо.\nВ корзине:\n" + formatCart(session) + "\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸. Напишите «Оформить заказ»." };
+    }
+    if (isNo(message)) {
+      session.pendingItem = null;
+      session.pendingQuantity = 0;
+      session.step = null;
+      return { reply: "Не добавил блюдо — остаёмся в пределах исходного бюджета." };
+    }
+    return { reply: "Подтвердите увеличение бюджета сообщением «Да» или откажитесь словом «Нет»." };
   }
 
   if (session.step === "awaiting_fulfillment") {
@@ -319,6 +340,9 @@ export async function handleMessage(rawMessage, session = {}) {
     session.fulfillment = "";
     session.address = "";
     session.time = "";
+    session.budget = null;
+    session.pendingItem = null;
+    session.pendingQuantity = 0;
     return { reply: "Начнём заново! Что предпочитаете: кухня, бюджет, количество человек или конкретное блюдо?" };
   }
 
@@ -361,7 +385,15 @@ export async function handleMessage(rawMessage, session = {}) {
     if (session.cart.length && session.cart[0].item.restaurant !== item.restaurant) {
       return { reply: "В одной заявке можно собрать блюда только из одного ресторана. Завершите текущий заказ или начните новый для " + item.restaurant + "." };
     }
-    addToCart(session, item, quantityMatch ? Number(quantityMatch[1]) : 1);
+    const quantity = quantityMatch ? Number(quantityMatch[1]) : 1;
+    const projectedTotal = cartTotal(session) + item.price_kzt * quantity;
+    if (Number.isFinite(session.budget) && projectedTotal > session.budget) {
+      session.pendingItem = item;
+      session.pendingQuantity = quantity;
+      session.step = "awaiting_budget_consent";
+      return { reply: "Добавление превысит указанный бюджет " + session.budget.toLocaleString("ru-RU") + " ₸. Новый итог составит " + projectedTotal.toLocaleString("ru-RU") + " ₸. Разрешаете увеличить бюджет?" };
+    }
+    addToCart(session, item, quantity);
     return {
       reply: "Добавил: " + item.name + " — " + Number(item.price_kzt).toLocaleString("ru-RU") +
         " ₸.\nВ корзине:\n" + formatCart(session) +
@@ -383,6 +415,7 @@ export async function handleMessage(rawMessage, session = {}) {
   }
 
   const intent = await parseIntent(message);
+  if (intent.budget !== null) session.budget = intent.budget;
   if (intent.budget === 0) {
     return { reply: "Бюджет указан как 0 ₸. Подскажите другой бюджет — подберу реальные позиции из меню." };
   }
