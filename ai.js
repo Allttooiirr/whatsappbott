@@ -294,6 +294,38 @@ export async function handleMessage(rawMessage, session = {}) {
     return { reply: "Подтвердите увеличение бюджета сообщением «Да» или откажитесь словом «Нет»." };
   }
 
+  if (session.step === "awaiting_checkout_people") {
+    const people = extractPeople(message) || (/^\\s*\\d{1,2}\\s*$/.test(message) ? Number(message.trim()) : null);
+    if (!people || people < 1 || people > 30) {
+      return { reply: "На сколько человек заказ? Напишите, например, «на 3 человека»." };
+    }
+    session.people = people;
+    if (!session.budgetAnswered) {
+      session.step = "awaiting_checkout_budget";
+      return { reply: "Какой бюджет на весь заказ? Например, до 15 000 ₸. Если ограничений нет, напишите «без ограничений»." };
+    }
+    session.step = "awaiting_fulfillment";
+    return { reply: "Понял, на " + people + " человек. Как удобнее получить заказ: доставка или самовывоз?" };
+  }
+
+  if (session.step === "awaiting_checkout_budget") {
+    const numeric = message.match(/^\\s*(\\d[\\d\\s.,]*)\\s*(?:₸|тг|тенге|kzt)?\\s*$/i);
+    const thousands = message.match(/(\\d+(?:[.,]\\d+)?)\\s*(?:тыс(?:яч)?|к)\\b/i);
+    const budget = extractBudget(message) ??
+      (numeric ? Number(numeric[1].replace(/[^\\d]/g, "")) : null) ??
+      (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null);
+    if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) {
+      return { reply: "Укажите положительную сумму бюджета или напишите «без ограничений»." };
+    }
+    if (budget === null && !/без ограничений|любой бюджет|бюджет не важен|неважно сколько|шектеу жоқ/i.test(lower)) {
+      return { reply: "Укажите сумму, например «до 15 000 ₸», или напишите «без ограничений»." };
+    }
+    session.budget = budget;
+    session.budgetAnswered = true;
+    session.step = "awaiting_fulfillment";
+    return { reply: "Принято. Как удобнее получить заказ: доставка или самовывоз?" };
+  }
+
   if (session.step === "awaiting_fulfillment") {
     const restaurantName = session.cart[0]?.item?.restaurant;
     const restaurantStatus = getRestaurantAvailability(restaurantName, getAktobeMinutes(), getDeliveryRules().min_minutes);
@@ -457,6 +489,14 @@ export async function handleMessage(rawMessage, session = {}) {
     if (!session.cart.length) {
       return { reply: "Корзина пока пуста. Сначала выберите блюдо: напишите «Беру [название блюда]»." };
     }
+    if (!session.people) {
+      session.step = "awaiting_checkout_people";
+      return { reply: "Перед оформлением уточню: на сколько человек заказ? Например, на 2 или 3 человека." };
+    }
+    if (!session.budgetAnswered) {
+      session.step = "awaiting_checkout_budget";
+      return { reply: "Какой бюджет на весь заказ? Например, до 15 000 ₸. Если ограничений нет, напишите «без ограничений»." };
+    }
     session.step = "awaiting_fulfillment";
     return {
       reply: "В корзине:\n" + formatCart(session) +
@@ -502,6 +542,8 @@ export async function handleMessage(rawMessage, session = {}) {
     intent = await parseIntent(message);
   }
   if (intent.budget !== null) session.budget = intent.budget;
+  if (intent.people !== null) session.people = intent.people;
+  session.budgetAnswered = intent.budget !== null || Boolean(intent.budgetAnswered) || Boolean(session.budgetAnswered);
   if (intent.budget === 0) {
     return { reply: "Бюджет указан как 0 ₸. Подскажите другой бюджет — подберу реальные позиции из меню." };
   }
