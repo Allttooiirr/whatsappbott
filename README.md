@@ -44,7 +44,7 @@ This is a persistent Node.js/Express server. Deploy to a Node.js host that suppo
 
 ## Important prototype limitations
 - Sessions and carts are held in process memory. They reset on restart and are not shared across multiple server instances. Add Redis/PostgreSQL before production.
-- Operator handoff is forwarded only if `OPERATOR_WHATSAPP_NUMBER` is configured. Otherwise the request is logged to server output.
+- Operator handoff is forwarded only if `OPERATOR_WHATSAPP_NUMBER` is configured and the operator number is eligible to receive the business-initiated WhatsApp message under Meta messaging rules. Otherwise the request is logged to server output.
 - No payment is taken and no order is considered accepted until the restaurant/operator confirms it.
 - Menu prices and availability can change; the operator must confirm final price and availability.
 - The source menu does not provide a complete verified allergen list. The bot must hand allergy questions to an operator.
