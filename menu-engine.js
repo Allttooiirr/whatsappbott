@@ -35,6 +35,60 @@ export function getDeliveryRules() {
   return db.delivery;
 }
 
+function clockMinutes(value) {
+  const parts = String(value || "00:00").split(":").map(Number);
+  return (parts[0] || 0) * 60 + (parts[1] || 0);
+}
+
+export function getAktobeMinutes() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Almaty",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+  const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value || 0);
+  return hour * 60 + minute;
+}
+
+function branchAvailability(branch, atMinutes, durationMinutes = 0) {
+  const opens = clockMinutes(branch.opens);
+  const closes = clockMinutes(branch.closes);
+  let current = atMinutes;
+  let end = closes;
+  if (closes <= opens) {
+    end = closes + 1440;
+    if (current < closes) current += 1440;
+  }
+  const openNow = current >= opens && current < end;
+  return { openNow, canFit: openNow && current + durationMinutes <= end };
+}
+
+export function getRestaurantAvailability(name, atMinutes = getAktobeMinutes(), durationMinutes = 0) {
+  const restaurant = restaurantByName(name);
+  if (!restaurant) return { found: false, openNow: false, canFit: false, hours: [] };
+  const statuses = (restaurant.branches || []).map((branch) => ({
+    address: branch.address,
+    opens: branch.opens,
+    closes: branch.closes,
+    ...branchAvailability(branch, atMinutes, durationMinutes)
+  }));
+  return {
+    found: true,
+    name: restaurant.name,
+    openNow: statuses.some((status) => status.openNow),
+    canFit: statuses.some((status) => status.canFit),
+    hours: statuses
+  };
+}
+
+export function getDeliveryAvailability(atMinutes = getAktobeMinutes(), durationMinutes = 0) {
+  const delivery = db.delivery;
+  const status = branchAvailability({ opens: delivery.opens, closes: delivery.closes }, atMinutes, durationMinutes);
+  return { ...status, hours: delivery.hours, minMinutes: delivery.min_minutes };
+}
+
 export function getMenuStats() {
   return { restaurants: db.restaurants.length, items: db.menu.length, updated: db.updated, currency: db.currency };
 }
@@ -77,7 +131,7 @@ export function searchMenu({ query = "", restaurant = "", budget = Infinity, spi
       const matched = q.filter((term) => haystack.includes(term));
       return { item, score: matched.length / q.length, matched: matched.length };
     })
-      .filter((entry) => entry.matched > 0 && (q.length === 1 || entry.score >= 0.5))
+      .filter((entry) => entry.matched > 0 && (q.length === 1 || entry.score === 1))
       .sort((a, b) => b.score - a.score || a.item.price_kzt - b.item.price_kzt)
       .map((entry) => entry.item);
   } else {
