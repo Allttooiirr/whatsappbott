@@ -1,51 +1,137 @@
 import fs from "node:fs";
 
 const db = JSON.parse(fs.readFileSync(new URL("./menu.json", import.meta.url), "utf8"));
-const norm = s => String(s ?? "").toLowerCase().replaceAll("ё","е").replace(/[^\p{L}\p{N}\s-]/gu," ").replace(/\s+/g," ").trim();
+const norm = (value) => String(value ?? "")
+  .toLowerCase()
+  .replaceAll("ё", "е")
+  .replace(/[^\\p{L}\\p{N}\\s-]/gu, " ")
+  .replace(/\\s+/g, " ")
+  .trim();
 
-export function getRestaurants() { return db.restaurants; }
-export function getDeliveryRules() { return db.delivery; }
+const CUISINE_ALIASES = [
+  { keys: ["казах", "қазақ", "qazaq", "kazakh"], restaurant: "sarqyt" },
+  { keys: ["узбек", "өзбек", "uzbek"], restaurant: "afsona" },
+  { keys: ["восточ", "шығыс", "east"], restaurant: "afsona" },
+  { keys: ["турец", "түрік", "turkish"], restaurant: "taksim" },
+  { keys: ["фастфуд", "fast food", "бургер", "донер"], restaurant: "friday" },
+  { keys: ["паназиат", "азиат", "asian", "wok", "вок"], restaurant: "wok point" },
+  { keys: ["кофе", "кофей", "coffee", "десерт", "торт"], restaurant: "traveler" },
+  { keys: ["выпеч", "наубай", "bakery", "круассан"], restaurant: "nan cakes" }
+];
 
-export function searchMenu({ query="", restaurant="", budget=Infinity, spicy=null, limit=8 }={}) {
-  const q = norm(query);
+const SYNONYMS = [
+  ["ащы", "острое"], ["ашшы", "острое"], ["ащы емес", "неострое"],
+  ["ashchy", "острое"], ["aschy", "острое"], ["ashshi", "острое"],
+  ["qazaqsha", "казахская"], ["kazakhsha", "казахская"],
+  ["тауық", "курица"], ["ет", "мясо"], ["сиыр", "говядина"],
+  ["кофе", "кофе"], ["тамак", "еда"], ["тамақ", "еда"]
+];
+
+export function getRestaurants() {
+  return db.restaurants;
+}
+
+export function getDeliveryRules() {
+  return db.delivery;
+}
+
+export function getMenuStats() {
+  return { restaurants: db.restaurants.length, items: db.menu.length, updated: db.updated, currency: db.currency };
+}
+
+export function findCuisineRestaurant(cuisine = "") {
+  const value = norm(cuisine);
+  if (!value) return "";
+  const match = CUISINE_ALIASES.find((entry) => entry.keys.some((key) => value.includes(norm(key))));
+  return match ? match.restaurant : "";
+}
+
+function searchableText(item) {
+  const text = [item.name, item.category, item.restaurant, item.description, item.composition, item.main_protein_auto].join(" ");
+  return norm(text);
+}
+
+function queryTerms(query) {
+  let value = norm(query);
+  for (const pair of SYNONYMS) value = value.replaceAll(norm(pair[0]), norm(pair[1]));
+  return value.split(" ").filter((word) => word.length > 2 && !/^\\d+$/.test(word));
+}
+
+export function searchMenu({ query = "", restaurant = "", budget = Infinity, spicy = null, limit = 8 } = {}) {
+  const q = queryTerms(query);
   const r = norm(restaurant);
-  let rows = db.menu.filter(x => Number(x.price_kzt) <= budget);
-  if (r) rows = rows.filter(x => norm(x.restaurant).includes(r));
-  if (spicy === true) rows = rows.filter(x => x.spiciness === "острое");
-  if (spicy === false) rows = rows.filter(x => x.spiciness === "неострое");
-  if (q) {
-    const terms = q.split(" ").filter(t => t.length > 2);
-    rows = rows.map(x => {
-      const hay = norm([x.name,x.category,x.restaurant,x.description,x.composition,x.main_protein_auto].join(" "));
-      const score = terms.reduce((n,t) => n + (hay.includes(t) ? 1 : 0), 0);
-      return { ...x, _score: score };
-    }).filter(x => x._score > 0).sort((a,b) => b._score-a._score || a.price_kzt-b.price_kzt);
+  const cap = Number.isFinite(Number(budget)) ? Math.max(0, Number(budget)) : Infinity;
+
+  let rows = db.menu.filter((item) => {
+    const price = Number(item.price_kzt);
+    if (!Number.isFinite(price) || price > cap) return false;
+    if (r && !norm(item.restaurant).includes(r)) return false;
+    if (spicy === true && item.spiciness !== "острое") return false;
+    if (spicy === false && item.spiciness !== "неострое") return false;
+    return true;
+  });
+
+  if (q.length) {
+    rows = rows.map((item) => {
+      const haystack = searchableText(item);
+      const matched = q.filter((term) => haystack.includes(term));
+      return { item, score: matched.length / q.length, matched: matched.length };
+    })
+      .filter((entry) => entry.matched > 0 && (q.length === 1 || entry.score >= 0.5))
+      .sort((a, b) => b.score - a.score || a.item.price_kzt - b.item.price_kzt)
+      .map((entry) => entry.item);
   } else {
-    rows.sort((a,b) => a.price_kzt-b.price_kzt);
+    rows.sort((a, b) => a.price_kzt - b.price_kzt);
   }
-  return rows.slice(0,limit).map(({_score,...x})=>x);
+
+  return rows.slice(0, Math.max(1, Math.min(30, Number(limit) || 8)));
 }
 
-export function recommend({ cuisine="", budget=Infinity, people=1, spicy=null, query="" }={}) {
-  const c = norm(cuisine);
-  const aliases = [
-    ["казах", "sarqyt"], ["узбек","afsona"], ["восточ","afsona"],
-    ["турец","taksim"], ["фастфуд","friday"], ["паназиат","wok point"],
-    ["кофе","traveler"], ["выпеч","nan cakes"]
-  ];
-  let restaurant = "";
-  for (const [key,val] of aliases) if (c.includes(key)) restaurant = val;
-  let rows = searchMenu({query, restaurant, budget, spicy, limit:30});
-  // Prefer combos for multi-person requests, otherwise choose a balanced range.
-  if (people > 1) rows.sort((a,b) => (b.category==="Комбо")-(a.category==="Комбо") || a.price_kzt-b.price_kzt);
-  return rows.slice(0,5);
+export function recommend({ cuisine = "", budget = Infinity, people = 1, spicy = null, query = "", limit = 5 } = {}) {
+  const restaurant = findCuisineRestaurant(cuisine);
+  let rows = searchMenu({ query, restaurant, budget, spicy, limit: 30 });
+
+  if (people > 1) {
+    rows.sort((a, b) => {
+      const comboA = a.category === "Комбо" ? 1 : 0;
+      const comboB = b.category === "Комбо" ? 1 : 0;
+      return comboB - comboA || a.price_kzt - b.price_kzt;
+    });
+  }
+
+  return rows.slice(0, Math.max(1, Math.min(10, Number(limit) || 5)));
 }
 
-export function restaurantByName(name="") {
-  const q=norm(name);
-  return db.restaurants.find(r=>norm(r.name).includes(q)) || null;
+export function findMenuItem(query = "", restaurant = "") {
+  const q = norm(query);
+  if (!q) return null;
+  const rows = searchMenu({ query: q, restaurant, limit: 20 });
+  const exact = rows.find((item) => norm(item.name) === q);
+  if (exact) return exact;
+  const starts = rows.find((item) => norm(item.name).startsWith(q) || q.startsWith(norm(item.name)));
+  return starts || (rows.length === 1 ? rows[0] : null);
 }
 
-export function formatItem(x) {
-  return `• ${x.name} — ${Number(x.price_kzt).toLocaleString("ru-RU")} ₸ (${x.restaurant})${x.portion ? ", "+x.portion : ""}`;
+export function restaurantByName(name = "") {
+  const q = norm(name);
+  if (!q) return null;
+  return db.restaurants.find((restaurant) => norm(restaurant.name).includes(q)) || null;
+}
+
+export function formatItem(item) {
+  const portion = item.portion ? ", " + item.portion : "";
+  return "• " + item.name + " — " + Number(item.price_kzt).toLocaleString("ru-RU") + " ₸ (" + item.restaurant + ")" + portion;
+}
+
+export function formatDeliveryRules() {
+  const d = db.delivery;
+  return "Доставка: " + d.hours + ". Курьер — от " + Number(d.courier_from_kzt).toLocaleString("ru-RU") +
+    " ₸. Бесплатно по городу от " + Number(d.free_from_city_kzt).toLocaleString("ru-RU") +
+    " ₸, в пригородные зоны (" + d.suburb.join(", ") + ") — от " +
+    Number(d.free_from_suburb_kzt).toLocaleString("ru-RU") + " ₸. Минимальное время — " +
+    d.min_minutes + " минут. Самовывоз доступен.";
+}
+
+export function menuNotes() {
+  return db.notes || [];
 }
