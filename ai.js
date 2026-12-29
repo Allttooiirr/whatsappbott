@@ -263,6 +263,10 @@ export async function handleMessage(rawMessage, session = {}) {
     session.time = "";
     session.pendingItem = null;
     session.pendingQuantity = 0;
+    session.people = null;
+    session.budget = null;
+    session.budgetAnswered = false;
+    session.pendingIntent = null;
     return { reply: "Оформление отменено. Могу подобрать другие блюда." };
   }
 
@@ -424,6 +428,9 @@ export async function handleMessage(rawMessage, session = {}) {
     session.address = "";
     session.time = "";
     session.budget = null;
+    session.budgetAnswered = false;
+    session.people = null;
+    session.pendingIntent = null;
     session.pendingItem = null;
     session.pendingQuantity = 0;
     return { reply: "Начнём заново! Что предпочитаете: кухня, бюджет, количество человек или конкретное блюдо?" };
