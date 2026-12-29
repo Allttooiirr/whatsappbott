@@ -299,7 +299,7 @@ export async function handleMessage(rawMessage, session = {}) {
   }
 
   if (session.step === "awaiting_checkout_people") {
-    const people = extractPeople(message) || (/^\\s*\\d{1,2}\\s*$/.test(message) ? Number(message.trim()) : null);
+    const people = extractPeople(message) || (/^\s*\d{1,2}\s*$/.test(message) ? Number(message.trim()) : null);
     if (!people || people < 1 || people > 30) {
       return { reply: "На сколько человек заказ? Напишите, например, «на 3 человека»." };
     }
@@ -313,8 +313,8 @@ export async function handleMessage(rawMessage, session = {}) {
   }
 
   if (session.step === "awaiting_checkout_budget") {
-    const numeric = message.match(/^\\s*(\\d[\\d\\s.,]*)\\s*(?:₸|тг|тенге|kzt)?\\s*$/i);
-    const thousands = message.match(/(\\d+(?:[.,]\\d+)?)\\s*(?:тыс(?:яч)?|к)\\b/i);
+    const numeric = message.match(/^\s*(\d[\d\s.,]*)\s*(?:₸|тг|тенге|kzt)?\s*$/i);
+    const thousands = message.match(/(\d+(?:[.,]\d+)?)\s*(?:тыс(?:яч)?|к)\b/i);
     const budget = extractBudget(message) ??
       (numeric ? Number(numeric[1].replace(/[^\\d]/g, "")) : null) ??
       (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null);
