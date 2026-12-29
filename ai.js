@@ -563,6 +563,20 @@ export async function handleMessage(rawMessage, session = {}) {
   }
 
   const wantsMenu = /(?:покажи|покажите|все|полное)\s+меню|что есть|^меню$|ас мәзір|^тамақ$|\bmenu\b/i.test(lower);
+
+  // Collect essential recommendation constraints before searching; never let an empty search
+  // bypass clarification and fall through to an unconstrained generative answer.
+  if (!wantsMenu && !intent.people) {
+    session.pendingIntent = { ...intent, budgetAnswered: intent.budget !== null || Boolean(intent.budgetAnswered) };
+    session.step = "awaiting_order_details";
+    return { reply: "На сколько человек подбираем заказ? Можете ответить, например: «на троих»." };
+  }
+  if (!wantsMenu && intent.budget === null && !intent.budgetAnswered && !session.budgetAnswered) {
+    session.pendingIntent = { ...intent, budgetAnswered: false };
+    session.step = "awaiting_order_details";
+    return { reply: "Какой бюджет на весь заказ? Например, «до 15 тысяч тенге». Если ограничений нет, напишите «без ограничений»." };
+  }
+
   const results = recommend({
     cuisine: intent.cuisine,
     budget: intent.budget === null ? Infinity : intent.budget,
@@ -573,16 +587,13 @@ export async function handleMessage(rawMessage, session = {}) {
   });
 
   if (!results.length) {
-    return { reply: await answerNaturally(message, session, intent) };
-  }
-
-  if (!intent.people || (!intent.budgetAnswered && intent.budget === null)) {
-    session.pendingIntent = { ...intent, budgetAnswered: intent.budget !== null || Boolean(intent.budgetAnswered) };
-    session.step = "awaiting_order_details";
-    if (!intent.people) {
-      return { reply: "На сколько человек подбираем заказ? Например: на 2, 3 или 4 человек." };
+    if (intent.query && !wantsMenu) {
+      return {
+        reply: "Не нашёл точного совпадения по запросу «" + intent.query +
+          "» в базе меню. Не буду придумывать блюдо или цену. Попробуйте другое название или напишите «Покажи меню»."
+      };
     }
-    return { reply: "Какой бюджет ориентировочно заложить на весь заказ? Например: до 15 000 ₸. Можно ответить «без ограничений»." };
+    return { reply: await answerNaturally(message, session, intent) };
   }
 
   session.lastResults = results;
