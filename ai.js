@@ -58,7 +58,8 @@ function extractBudget(text) {
   const value = String(text || "").toLowerCase();
   const explicit = value.match(/(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім|byudzhet)[^\d]{0,24}(\d[\d\s.,]*)\s*(тыс(?:яч)?|к)?/i);
   const withCurrency = value.match(/(\d[\d\s.,]*)\s*(тыс(?:яч)?|к)?\s*(?:тг|тенге|₸|kzt|tg|tenge)/i);
-  const match = explicit || withCurrency;
+  const shorthand = value.match(/(\d+(?:[.,]\d+)?)\s*(тыс(?:яч)?|к)\b/i);
+  const match = explicit || withCurrency || shorthand;
   if (!match) return null;
   const raw = Number(String(match[1]).replace(/[^\d]/g, ""));
   const multiplier = /^(тыс|тысяч|к)/i.test(match[2] || "") ? 1000 : 1;
@@ -136,7 +137,7 @@ async function parseIntent(message) {
       query: fallback.query || (typeof raw.query === "string" && raw.query.length < 120 ? raw.query.replace(/[^\p{L}\p{N}\s-]/gu, " ").trim().slice(0, 80) : ""),
       budget: Number.isFinite(budget) && budget >= 0 ? budget : fallback.budget,
       people: Number.isInteger(people) && people >= 1 && people <= 30 ? people : fallback.people,
-      spicy: typeof raw.spicy === "boolean" ? raw.spicy : fallback.spicy
+      spicy: fallback.spicy
     };
   } catch (error) {
     console.error("Intent parser fallback:", error.message);
@@ -528,9 +529,11 @@ export async function handleMessage(rawMessage, session = {}) {
     const plainNumber = message.match(/^\s*(\d[\d\s.,]*)\s*(?:₸|тг|тенге|kzt)?\s*$/i);
     const thousands = message.match(/(\d+(?:[.,]\d+)?)\s*(?:тыс(?:яч)?|к)\b/i);
     const peopleOnly = message.match(/^\s*(\d{1,2})\s*$/);
-    const budgetFromReply = parsedReply.budget ??
+    const budgetFromReply = peopleOnly ? null : (
+      parsedReply.budget ??
       (previous.people && plainNumber ? Number(plainNumber[1].replace(/[^\d]/g, "")) : null) ??
-      (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null);
+      (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null)
+    );
     const peopleFromReply = parsedReply.people ?? (peopleOnly ? Number(peopleOnly[1]) : null);
     intent = {
       ...previous,
