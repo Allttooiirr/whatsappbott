@@ -28,9 +28,10 @@ test("missing guest count is clarified and shorthand budget is parsed correctly"
 });
 
 test("an unrealistic budget never produces invented menu items", async () => {
-  const result = await handleMessage("На 3 человека, бюджет 500 тенге");
-  assert.match(result.reply, /Не нашёл подходящих позиций|500/);
-  assert.equal(result.results?.length || 0, 0);
+  const session = { cart: [], lastResults: [], step: null };
+  const first = await handleMessage("На 3 человека, бюджет 500 тенге", session);
+  assert.match(first.reply, /не нашлось подходящих позиций|Не нашёл/i);
+  assert.equal(first.results?.length || 0, 0);
 });
 
 test("prompt injection cannot create a discount or invent menu facts", async () => {
