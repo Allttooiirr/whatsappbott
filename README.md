@@ -1,58 +1,155 @@
-# MK Family AI Guide
+# MK Family AI WhatsApp Restaurant Guide
 
-AI restaurant guide for 8 MK Family restaurants in Aktobe. The existing `menu.json` is the single source of menu items, prices, restaurant details, opening hours and delivery rules.
+**Hackathon prototype** — an AI-powered restaurant and menu guide for a demo WhatsApp conversation, using a local JSON menu database.
 
-## Requirements
-- Node.js 20+
-- OpenAI API key (optional; deterministic fallback is available)
-- Meta WhatsApp Cloud API credentials for WhatsApp messaging
+- **Repository:** https://github.com/Allttooiirr/whatsappbott
+- **Branch used for the current implementation:** `feature/mk-family-complete-guide`
+- **Demo hosting:** Render (configure your own public service URL).
 
-## Run locally
-1. Install dependencies: `npm install`
-2. Copy `.env.example` to `.env`
-3. Add environment values.
-4. Start: `npm start`
-5. Open `http://localhost:3000`
-6. Health check: `http://localhost:3000/health`
+## 1. Short solution description
 
-## Features
-- Menu-grounded recommendations: all dishes and prices are read from `menu.json`.
-- Filters for cuisine, budget, group size and spicy preference.
-- Russian/Kazakh/mixed text intent extraction, with a deterministic fallback.
-- Latin transliteration aliases for common Kazakh requests.
-- Cart, delivery/pickup choice, address/time capture and explicit confirmation.
-- WhatsApp Cloud API webhook verification, inbound text handling and outbound text replies.
-- Optional operator forwarding after the user confirms the order.
-- Basic webhook signature validation when `WHATSAPP_APP_SECRET` is configured.
-- Duplicate webhook message suppression.
-- Responsive web demo interface.
+MK Family AI is a conversational restaurant guide prototype for eight restaurants in Aktobe. A user can write a request in natural Russian, Kazakh, mixed Russian/Kazakh, or supported Kazakh Latin transliteration. The bot extracts the user's intent and constraints, searches the supplied menu database, and returns menu-grounded suggestions.
 
-## WhatsApp setup
-1. Create a Meta app and add WhatsApp.
-2. Obtain a WhatsApp access token and Phone Number ID.
-3. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, and `WHATSAPP_APP_SECRET` in the hosting environment.
-4. Set `OPERATOR_WHATSAPP_NUMBER` to the operator's WhatsApp number in international digits-only format (no plus sign), if operator forwarding is required.
-5. Deploy this Node.js app to a public HTTPS host.
-6. In Meta Webhooks, subscribe to the WhatsApp `messages` field and set callback URL to `https://YOUR_DOMAIN/webhook`.
-7. Use the same value for the Verify Token in Meta and `WHATSAPP_VERIFY_TOKEN`.
-8. Send a test message from a WhatsApp account allowed by the Meta test setup.
+The prototype is intended for a hackathon demonstration. It does not represent an official MK Family service, does not connect to real restaurant operations, and must not be used to accept real customer orders or payments.
 
-WhatsApp free-form replies are subject to Meta's customer-service window and messaging policies. Outside the allowed window, an approved template may be required.
+## 2. Data sources
 
-## Deployment
-This is a persistent Node.js/Express server. Deploy to a Node.js host that supports a long-running web process and HTTPS (for example Render, Railway, or a VPS). Do not assume static-only hosting is sufficient for the WhatsApp webhook. Configure all environment variables in the host dashboard, never in source code.
+### Main data source: `menu.json`
 
-## Important prototype limitations
-- Sessions and carts are held in process memory. They reset on restart and are not shared across multiple server instances. Add Redis/PostgreSQL before production.
-- Operator handoff is forwarded only if `OPERATOR_WHATSAPP_NUMBER` is configured and the operator number is eligible to receive the business-initiated WhatsApp message under Meta messaging rules. Otherwise the request is logged to server output.
-- No payment is taken and no order is considered accepted until the restaurant/operator confirms it.
-- Menu prices and availability can change; the operator must confirm final price and availability.
-- The source menu does not provide a complete verified allergen list. The bot must hand allergy questions to an operator.
-- Opening-hour and delivery details come from the supplied JSON. The operator confirms actual delivery feasibility.
-- The AI model extracts intent only. It cannot create menu items, change prices, grant discounts or override application rules.
+The repository's `menu.json` file is the single source of truth for the restaurant and menu information used by the application, including the restaurant list, menu items, prices, descriptions, opening hours, and delivery rules represented in that file.
 
-## Security
-- Never commit `.env` or API credentials.
-- Configure `WHATSAPP_APP_SECRET` in production to validate Meta webhook signatures.
-- Use a long random `WHATSAPP_VERIFY_TOKEN`.
-- Restrict access to hosting logs and operator contact data.
+The application loads this JSON locally through `menu-engine.js`. Search, filtering, recommendations, price display, restaurant lookup, and availability checks are grounded in this data.
+
+**No external menu, restaurant, pricing, map, or inventory API is currently used.** The AI model must not invent menu items, prices, discounts, or restaurant facts. If a requested item cannot be matched to the database, the bot should say that it could not find a match rather than fabricate one. Menu accuracy depends on the completeness and freshness of `menu.json`.
+
+## 3. APIs and AI models
+
+| Component | Technology / API | Purpose |
+|---|---|---|
+| Conversational intent extraction and natural-language fallback | Google Gemini API — Generative Language API, `generateContent` | Interprets free-form user messages and extracts intent/constraints. |
+| Default Gemini model | `gemini-2.5-flash` | Default model; can be overridden with `GEMINI_MODEL`. |
+| WhatsApp messaging transport | Vonage Messages API WhatsApp Sandbox | Receives inbound sandbox messages through a webhook and sends bot replies. |
+| Application server | Node.js 20+ and Express | Hosts the demo UI, health endpoint, and messaging webhooks. |
+| Menu data | Local `menu.json` | Authoritative source for menu and restaurant facts; not an external API. |
+
+The model name is configurable. The application uses deterministic/local fallback logic when a Gemini key is not configured or a model request fails; this fallback is more limited than AI interpretation.
+
+### WhatsApp sandbox note
+
+This prototype uses the **Vonage WhatsApp Messages API Sandbox**, not Meta WhatsApp Cloud API. Sandbox setup and participation are controlled by Vonage. A sandbox number/account may need to be joined or allow-listed according to the Vonage dashboard instructions. It is a demo transport, not a production WhatsApp Business integration.
+
+## 4. Main functionality
+
+- Restaurant and menu discovery across the restaurants represented in the JSON database.
+- Menu search and recommendations grounded in the local data.
+- Budget, group-size, cuisine, and spicy-food constraints where supported by the menu data and intent parser.
+- Russian and Kazakh message handling, including selected Latin transliteration aliases.
+- Clarification flow for missing order details.
+- Cart and multi-step demo order flow with explicit user confirmation.
+- Delivery or pickup selection and collection of order details in the conversation flow.
+- Operator handoff path for the demo, subject to environment configuration.
+- WhatsApp inbound and outbound messaging through Vonage Sandbox webhooks.
+- Browser-based demonstration interface.
+- Health-check endpoint.
+
+## 5. Architecture
+
+1. Vonage Sandbox sends an inbound WhatsApp message to the application's inbound webhook.
+2. `server.js` parses the webhook and passes the message to `handleMessage` in `ai.js`.
+3. The intent layer uses Gemini when configured, with local parsing/fallback behavior.
+4. `ai.js` calls `menu-engine.js` to search and filter the contents of `menu.json`.
+5. The response is sent back through the Vonage Messages API.
+6. The browser demo uses the same application logic.
+
+Important files:
+- `server.js` — Express server and Vonage/WhatsApp webhook integration.
+- `ai.js` — conversation handling, intent parsing, Gemini integration, and order flow.
+- `menu-engine.js` — local JSON loading, menu search, restaurant lookup, and filtering.
+- `menu.json` — menu and restaurant data.
+- `public/` — web demonstration interface.
+- `tests/` — automated tests.
+
+## 6. Setup
+
+### Requirements
+
+- Node.js 20 or newer
+- A Google AI Studio / Gemini API key for AI intent extraction
+- A Vonage account with access to the WhatsApp Messages API Sandbox
+- A public HTTPS deployment URL for webhook callbacks
+
+### Environment variables
+
+Set these in your local `.env` file or the hosting provider's environment-variable settings. Never commit secrets.
+
+| Variable | Required | Description |
+|---|---|---|
+| `GEMINI_API_KEY` | For Gemini features | Google Gemini API key. |
+| `GEMINI_MODEL` | Optional | Gemini model name; defaults to `gemini-2.5-flash`. |
+| `VONAGE_API_KEY` | For Vonage | Vonage API key. |
+| `VONAGE_API_SECRET` | For Vonage | Vonage API secret. |
+| `VONAGE_WHATSAPP_NUMBER` | For Vonage | WhatsApp sender/ sandbox number in the format expected by Vonage. |
+| `VONAGE_MESSAGES_URL` | Optional | Messages API endpoint; defaults to `https://messages-sandbox.nexmo.com/v1/messages`. |
+| `OPERATOR_WHATSAPP_NUMBER` | Optional | Operator destination number, if handoff is configured. |
+| `PORT` | Optional | Server port; hosting platforms such as Render provide this automatically. |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | Meta integration only | Legacy/optional Meta Cloud API settings. They are not used for the current Vonage Sandbox messaging path. |
+
+### Run locally
+
+```bash
+npm install
+```
+
+Create a `.env` file and add the required environment variables.
+
+```bash
+npm start
+```
+
+Open `http://localhost:3000` (or the port assigned through `PORT`). Health check: `/health`.
+
+Run automated tests:
+
+```bash
+npm test
+```
+
+## 7. Render deployment
+
+1. Connect the GitHub repository to Render as a **Web Service**.
+2. Select the branch containing the implementation: `feature/mk-family-complete-guide` (or merge it into your chosen deployment branch and select that branch).
+3. Runtime: Node.
+4. Build command: `npm install`.
+5. Start command: `npm start`.
+6. Add the environment variables listed above in Render's Environment settings.
+7. Deploy and wait for the service status to become **Live**.
+8. Configure the Vonage Sandbox inbound webhook to the public HTTPS URL of the deployed service, using the inbound route implemented in `server.js` (currently `/webhooks/inbound-message`).
+9. Configure the message-status callback to `/webhooks/message-status`, if required by the Vonage dashboard.
+10. Send a sandbox test message and inspect Render **Logs** for runtime errors.
+
+Render's **Events** page shows deployment events; message-processing errors are found in **Logs**.
+
+## 8. Prototype limitations and responsible use
+
+- This is a hackathon demo, not a production ordering platform or official restaurant integration.
+- The WhatsApp connection is a Vonage sandbox. It is not a live production business number.
+- Menu information is only as current as `menu.json`; restaurant staff must verify availability and final prices in any real-world setting.
+- The project does not process payments.
+- A submitted demo order is not a confirmed restaurant order.
+- Sessions and carts are stored in process memory and can be lost on restart; this is not suitable for production or multiple server instances.
+- Delivery feasibility, actual delivery times, and branch availability must be confirmed by a human.
+- Allergy and food-safety questions must be referred to restaurant staff; the JSON data may not contain a complete verified allergen record.
+- Gemini is used to interpret language, not as an authoritative source of menu facts. Menu facts must come from `menu.json`.
+- API quotas, model availability, sandbox policies, and message-delivery restrictions depend on the external providers.
+
+## 9. Security
+
+- Keep API keys and secrets in environment variables only.
+- Never commit `.env`, API keys, API secrets, access tokens, or webhook credentials.
+- Rotate any credential that has been accidentally exposed.
+- Treat user messages as untrusted input. Model output must not override application rules or the JSON menu source.
+- Do not send real customer personal data through this hackathon sandbox.
+
+## 10. Project link
+
+GitHub repository: https://github.com/Allttooiirr/whatsappbott
