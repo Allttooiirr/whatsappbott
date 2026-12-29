@@ -66,9 +66,9 @@ function extractCuisine(text) {
 
 function extractQuery(text) {
   let value = String(text || "").toLowerCase();
-  value = value.replace(/(?:до|бюджет|на сумму|не более|шамамен|дейін)\s*[\d\s.,]+/gi, " ");
-  value = value.replace(/\d[\d\s]{0,8}\s*(?:тг|тенге|₸|kzt)/gi, " ");
-  value = value.replace(/\d+\s*(?:чел(?:овек)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?|adamga)/gi, " ");
+  value = value.replace(/(?:до|бюджет|на сумму|не более|шамамен|дейін|byudzhet)\s*[\d\s.,]+/gi, " ");
+  value = value.replace(/\d[\d\s]{0,8}\s*(?:тг|тенге|₸|kzt|tg|tenge)/gi, " ");
+  value = value.replace(/\d+\s*(?:чел(?:овек(?:а|ов)?)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?|adamga)/gi, " ");
   const terms = value.split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word.length > 2 && !RU_STOP.has(word) && !KZ_STOP.has(word));
   return terms.join(" ").slice(0, 120);
