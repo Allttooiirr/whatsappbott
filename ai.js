@@ -520,7 +520,7 @@ export async function handleMessage(rawMessage, session = {}) {
     const thousands = message.match(/(\d+(?:[.,]\d+)?)\s*(?:тыс(?:яч)?|к)\b/i);
     const peopleOnly = message.match(/^\s*(\d{1,2})\s*$/);
     const budgetFromReply = parsedReply.budget ??
-      (plainNumber ? Number(plainNumber[1].replace(/[^\d]/g, "")) : null) ??
+      (previous.people && plainNumber ? Number(plainNumber[1].replace(/[^\d]/g, "")) : null) ??
       (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null);
     const peopleFromReply = parsedReply.people ?? (peopleOnly ? Number(peopleOnly[1]) : null);
     intent = {
