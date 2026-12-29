@@ -8,7 +8,7 @@ import {
 const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
 
 const RU_STOP = new Set([
-  "мне","нам","нас","хочу","можно","пожалуйста","посоветуй","подбери","что","есть","для",
+  "мне","нам","нас","хочу","можно","пожалуйста","посоветуй","подбери","что","какие","блюда","есть","для",
   "человек","человека","чел","тенге","тг","tg","tenge","бюджет","до","не","острое","острый","острая",
   "неострое","без","кухня","кухню","чтобы","быть","будет","на","и","или","казахская",
   "казахской","казах","қазақ","qazaq","kazakh","узбекская","узбек","өзбек","турецкая",
@@ -420,7 +420,7 @@ export async function handleMessage(rawMessage, session = {}) {
     return { reply: "Бюджет указан как 0 ₸. Подскажите другой бюджет — подберу реальные позиции из меню." };
   }
 
-  const wantsMenu = /меню|что есть|блюд|тамақ|ас мәзір|menu/i.test(lower);
+  const wantsMenu = /(?:покажи|покажите|все|полное)\s+меню|что есть|^меню$|ас мәзір|^тамақ$|\bmenu\b/i.test(lower);
   const results = recommend({
     cuisine: intent.cuisine,
     budget: intent.budget === null ? Infinity : intent.budget,
