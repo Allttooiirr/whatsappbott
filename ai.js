@@ -176,6 +176,19 @@ function hoursText(status) {
   return status.hours.map((branch) => branch.opens + "–" + branch.closes + " (" + branch.address + ")").join("; ");
 }
 
+function requestedTargetMinute(text) {
+  const value = String(text || "").toLowerCase();
+  const clock = value.match(/(?:к|на|в)\s*(\d{1,2})[:.](\d{2})/i) || value.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  const relative = value.match(/через\s+(\d+)\s*(минут|мин|час|часа|часов)/i);
+  if (relative) {
+    const amount = Number(relative[1]);
+    const delta = /час/i.test(relative[2]) ? amount * 60 : amount;
+    return (getAktobeMinutes() + delta) % 1440;
+  }
+  return null;
+}
+
 export async function handleMessage(rawMessage, session = {}) {
   const message = cleanText(rawMessage);
   const lower = message.toLowerCase();
@@ -259,6 +272,15 @@ export async function handleMessage(rawMessage, session = {}) {
     const leadMinutes = parseLeadMinutes(message);
     if (leadMinutes !== null && leadMinutes < getDeliveryRules().min_minutes) {
       return { reply: "Минимальное время подготовки и доставки — " + getDeliveryRules().min_minutes + " минут. Укажите более позднее время." };
+    }
+    const targetMinute = requestedTargetMinute(message);
+    if (targetMinute !== null) {
+      const restaurantName = session.cart[0]?.item?.restaurant;
+      const targetRestaurantStatus = getRestaurantAvailability(restaurantName, targetMinute, 0);
+      const targetDeliveryStatus = session.fulfillment === "Доставка" ? getDeliveryAvailability(targetMinute, 0) : { openNow: true };
+      if (!targetRestaurantStatus.openNow || !targetDeliveryStatus.openNow) {
+        return { reply: "Указанное время не входит в график работы ресторана или доставки по данным меню. Выберите другое время или напишите «Оператор» для согласования." };
+      }
     }
     session.time = message;
     session.step = "awaiting_confirm";
