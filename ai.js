@@ -9,7 +9,7 @@ const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPE
 
 const RU_STOP = new Set([
   "мне","нам","нас","хочу","можно","пожалуйста","посоветуй","подбери","что","есть","для",
-  "человек","человека","чел","тенге","тг","бюджет","до","не","острое","острый","острая",
+  "человек","человека","чел","тенге","тг","tg","tenge","бюджет","до","не","острое","острый","острая",
   "неострое","без","кухня","кухню","чтобы","быть","будет","на","и","или","казахская",
   "казахской","казах","қазақ","qazaq","kazakh","узбекская","узбек","өзбек","турецкая",
   "турец","түрік","паназиатская","азиатская","фастфуд","кофейня","выпечка","spicy",
@@ -23,8 +23,8 @@ const KZ_STOP = new Set([
 function extractBudget(text) {
   const value = String(text || "");
   const patterns = [
-    /(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім)\s*([\d\s.,]+)/i,
-    /(\d[\d\s]{0,8})\s*(?:тг|тенге|₸|kzt)/i
+    /(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім|byudzhet)\s*([\d\s.,]+)/i,
+    /(\d[\d\s]{0,8})\s*(?:тг|тенге|₸|kzt|tg|tenge)/i
   ];
   for (const pattern of patterns) {
     const match = value.match(pattern);
@@ -38,7 +38,7 @@ function extractBudget(text) {
 
 function extractPeople(text) {
   const value = String(text || "").toLowerCase();
-  const match = value.match(/(\d+)\s*(?:чел(?:овек)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?|adamga)/i);
+  const match = value.match(/(\d+)\s*(?:чел(?:овек(?:а|ов)?)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?|adamga)/i);
   if (match) return Math.max(1, Math.min(30, Number(match[1])));
   if (/на двоих|для двоих|екеумізге|екі адамға|екі кісіге|2 адам|eki adamga/i.test(value)) return 2;
   if (/на троих|үш адамға|үшеумізге|ush adamga/i.test(value)) return 3;
@@ -47,8 +47,8 @@ function extractPeople(text) {
 
 function extractSpicy(text) {
   const value = String(text || "").toLowerCase();
-  if (/неостр|без остр|ащы емес|ащы болмасын|ащы қоспа|ashchy emes|aschy emes/i.test(value)) return false;
-  if (/остр|ащы|spicy|ashchy|aschy/i.test(value)) return true;
+  if (/неостр|без остр|ащы емес|ащы болмасын|ащы қоспа|ashchy emes|aschy emes|ashy emes/i.test(value)) return false;
+  if (/остр|ащы|spicy|ashchy|aschy|ashy/i.test(value)) return true;
   return null;
 }
 
