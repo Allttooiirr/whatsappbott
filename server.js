@@ -82,10 +82,10 @@ async function sendWhatsAppText(to, body) {
 async function notifyOperator(from, order) {
   const operator = process.env.OPERATOR_WHATSAPP_NUMBER;
   const lines = order?.items?.map((item) => "- " + item.quantity + " x " + item.name + " (" + item.unitPrice + " ₸)") || [];
-  const text = "Новая заявка MK Family\\nКлиент: " + from + "\\n" + lines.join("\\n") +
-    "\\nИтого по меню: " + (order?.total || 0) + " ₸\\nПолучение: " + (order?.fulfillment || "не указано") +
-    "\\nАдрес: " + (order?.address || "самовывоз / не указан") + "\\nВремя: " + (order?.time || "не указано") +
-    "\\nПожалуйста, подтвердите наличие и финальную стоимость.";
+  const text = "Новая заявка MK Family\nКлиент: " + from + "\n" + lines.join("\n") +
+    "\nИтого по меню: " + (order?.total || 0) + " ₸\nПолучение: " + (order?.fulfillment || "не указано") +
+    "\nАдрес: " + (order?.address || "самовывоз / не указан") + "\nВремя: " + (order?.time || "не указано") +
+    "\nПожалуйста, подтвердите наличие и финальную стоимость.";
   if (!operator) {
     console.warn("OPERATOR_WHATSAPP_NUMBER is not set. Handoff was logged but not forwarded.");
     console.log("ORDER HANDOFF", text);
