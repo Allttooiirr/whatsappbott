@@ -565,7 +565,9 @@ export async function handleMessage(rawMessage, session = {}) {
   }
   if (intent.budget !== null) session.budget = intent.budget;
   if (intent.people !== null) session.people = intent.people;
-  session.budgetAnswered = intent.budget !== null || Boolean(intent.budgetAnswered) || Boolean(session.budgetAnswered);
+  const noBudgetLimit = /без ограничений|любой бюджет|бюджет не важен|неважно сколько|шектеу жоқ/i.test(lower);
+  intent.budgetAnswered = intent.budget !== null || Boolean(intent.budgetAnswered) || noBudgetLimit;
+  session.budgetAnswered = Boolean(intent.budgetAnswered) || Boolean(session.budgetAnswered);
   if (intent.budget === 0) {
     return { reply: "Бюджет указан как 0 ₸. Подскажите другой бюджет — подберу реальные позиции из меню." };
   }
@@ -599,6 +601,12 @@ export async function handleMessage(rawMessage, session = {}) {
       return {
         reply: "Не нашёл точного совпадения по запросу «" + intent.query +
           "» в базе меню. Не буду придумывать блюдо или цену. Попробуйте другое название или напишите «Покажи меню»."
+      };
+    }
+    if (Number.isFinite(intent.budget)) {
+      return {
+        reply: "В базе меню не нашлось подходящих позиций в пределах " +
+          intent.budget.toLocaleString("ru-RU") + " ₸ с указанными условиями. Могу показать ближайшие варианты, если Вы разрешите изменить бюджет или фильтры."
       };
     }
     return { reply: await answerNaturally(message, session, intent) };
