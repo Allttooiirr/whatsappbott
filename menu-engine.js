@@ -142,10 +142,13 @@ export function searchMenu({ query = "", restaurant = "", budget = Infinity, spi
 }
 
 export function recommend({ cuisine = "", budget = Infinity, people = 1, spicy = null, query = "", limit = 5 } = {}) {
+  const guestCount = Math.max(1, Math.min(30, Number(people) || 1));
+  const minimumItemPrice = Math.min(...db.menu.map((item) => Number(item.price_kzt)).filter(Number.isFinite));
+  if (Number.isFinite(Number(budget)) && Number(budget) < minimumItemPrice * guestCount) return [];
   const restaurant = findCuisineRestaurant(cuisine);
   let rows = searchMenu({ query, restaurant, budget, spicy, limit: 30 });
 
-  if (people > 1) {
+  if (guestCount > 1) {
     rows.sort((a, b) => {
       const comboA = a.category === "Комбо" ? 1 : 0;
       const comboB = b.category === "Комбо" ? 1 : 0;
