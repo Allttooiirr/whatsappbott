@@ -465,7 +465,42 @@ export async function handleMessage(rawMessage, session = {}) {
     };
   }
 
-  const intent = await parseIntent(message);
+  let intent;
+  if (session.step === "awaiting_order_details") {
+    const previous = session.pendingIntent || {};
+    const parsedReply = await parseIntent(message);
+    const plainNumber = message.match(/^\s*(\d[\d\s.,]*)\s*(?:₸|тг|тенге|kzt)?\s*$/i);
+    const peopleOnly = message.match(/^\s*(\d{1,2})\s*$/);
+    const budgetFromReply = parsedReply.budget ?? (plainNumber ? Number(plainNumber[1].replace(/[^\d]/g, "")) : null);
+    const peopleFromReply = parsedReply.people ?? (peopleOnly ? Number(peopleOnly[1]) : null);
+    intent = {
+      ...previous,
+      cuisine: parsedReply.cuisine || previous.cuisine || "",
+      query: parsedReply.query || previous.query || "",
+      spicy: parsedReply.spicy ?? previous.spicy ?? null,
+      people: peopleFromReply ?? previous.people ?? null,
+      budget: budgetFromReply ?? previous.budget ?? null,
+      budgetAnswered: previous.budgetAnswered || budgetFromReply !== null ||
+        /любой бюджет|без ограничений|неважно сколько|бюджет не важен|шектеу жоқ/i.test(lower)
+    };
+    if (/любой бюджет|без ограничений|неважно сколько|бюджет не важен|шектеу жоқ/i.test(lower)) {
+      intent.budget = null;
+      intent.budgetAnswered = true;
+    }
+    if (!intent.people) {
+      session.pendingIntent = intent;
+      return { reply: "На сколько человек подбираем заказ? Например: на 2, 3 или 4 человек." };
+    }
+    if (!intent.budgetAnswered) {
+      session.pendingIntent = intent;
+      session.step = "awaiting_order_details";
+      return { reply: "Какой бюджет ориентировочно заложить на весь заказ? Например: до 15 000 ₸. Можно ответить «без ограничений»." };
+    }
+    session.step = null;
+    session.pendingIntent = null;
+  } else {
+    intent = await parseIntent(message);
+  }
   if (intent.budget !== null) session.budget = intent.budget;
   if (intent.budget === 0) {
     return { reply: "Бюджет указан как 0 ₸. Подскажите другой бюджет — подберу реальные позиции из меню." };
@@ -483,6 +518,15 @@ export async function handleMessage(rawMessage, session = {}) {
 
   if (!results.length) {
     return { reply: await answerNaturally(message, session, intent) };
+  }
+
+  if (!intent.people || (!intent.budgetAnswered && intent.budget === null)) {
+    session.pendingIntent = { ...intent, budgetAnswered: intent.budget !== null || Boolean(intent.budgetAnswered) };
+    session.step = "awaiting_order_details";
+    if (!intent.people) {
+      return { reply: "На сколько человек подбираем заказ? Например: на 2, 3 или 4 человек." };
+    }
+    return { reply: "Какой бюджет ориентировочно заложить на весь заказ? Например: до 15 000 ₸. Можно ответить «без ограничений»." };
   }
 
   session.lastResults = results;
