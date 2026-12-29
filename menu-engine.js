@@ -4,8 +4,8 @@ const db = JSON.parse(fs.readFileSync(new URL("./menu.json", import.meta.url), "
 const norm = (value) => String(value ?? "")
   .toLowerCase()
   .replaceAll("ё", "е")
-  .replace(/[^\\p{L}\\p{N}\\s-]/gu, " ")
-  .replace(/\\s+/g, " ")
+  .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+  .replace(/\s+/g, " ")
   .trim();
 
 const CUISINE_ALIASES = [
@@ -54,7 +54,7 @@ function searchableText(item) {
 function queryTerms(query) {
   let value = norm(query);
   for (const pair of SYNONYMS) value = value.replaceAll(norm(pair[0]), norm(pair[1]));
-  return value.split(" ").filter((word) => word.length > 2 && !/^\\d+$/.test(word));
+  return value.split(" ").filter((word) => word.length > 2 && !/^\d+$/.test(word));
 }
 
 export function searchMenu({ query = "", restaurant = "", budget = Infinity, spicy = null, limit = 8 } = {}) {
