@@ -36,6 +36,6 @@ test("adding an item above budget requires explicit consent", async () => {
   assert.equal(session.cart.length, 0);
   const second = await handleMessage("Да", session);
   assert.equal(session.cart.length, 1);
-  assert.ok(session.cart[0].item.price_kzt > session.budget - session.cart[0].item.price_kzt);
+  assert.equal(session.budget, item.price_kzt);
   assert.match(second.reply, /согласились увеличить лимит/);
 });
