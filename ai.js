@@ -173,8 +173,23 @@ async function answerNaturally(message, session, intent) {
       { temperature: 0.2 }
     );
   } catch (error) {
-    console.error("Natural reply fallback:", error.message);
-    return "Сейчас не получилось обработать вопрос. Попробуйте переформулировать его или напишите «Оператор».";
+    console.error("Natural reply fallback:", error?.stack || error?.message || String(error));
+    // Gemini is optional: the restaurant guide must remain usable from the local JSON database.
+    const restaurantNames = getRestaurants().map((restaurant) => restaurant.name).filter(Boolean);
+    const hasCart = Array.isArray(session.cart) && session.cart.length > 0;
+    const languageIsKazakh = /[әіңғүұқөһ]/i.test(String(message));
+    const greeting = languageIsKazakh
+      ? "Мен MK Family мәзірі бойынша көмектесе аламын."
+      : "Я помогу с меню ресторанов MK Family.";
+    const actions = languageIsKazakh
+      ? "Қазақша немесе орысша жазыңыз: мәзірді көрсету, тағамды табу, баға, жеткізу немесе мекенжай."
+      : "Напишите обычными словами, что нужно: показать меню, найти блюдо, узнать цену, адрес или условия доставки.";
+    const followUp = hasCart
+      ? "\\nВ корзине уже есть позиции. Напишите «Оформить заказ», чтобы продолжить."
+      : "\\nНапример: «Покажи меню» или «Хочу донер».";
+    return greeting + "\\n" + actions +
+      (restaurantNames.length ? "\\nРестораны: " + restaurantNames.join(", ") + "." : "") +
+      followUp + "\\nЕсли нужен сотрудник, напишите «Оператор».";
   }
 }
 
