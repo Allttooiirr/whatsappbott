@@ -6,19 +6,19 @@ import {
 
 const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
 
-const RU_STOP = new Set(["мне", "нам", "нас", "хочу", "можно", "пожалуйста", "посоветуй", "подбери", "что", "есть", "для", "человек", "человека", "чел", "тенге", "тг", "бюджет", "до", "не", "острое", "острый", "острая", "неострое", "без", "кухня", "кухню", "чтобы", "быть", "будет", "на", "и", "или"]);
+const RU_STOP = new Set(["мне", "нам", "нас", "хочу", "можно", "пожалуйста", "посоветуй", "подбери", "что", "есть", "для", "человек", "человека", "чел", "тенге", "тг", "бюджет", "до", "не", "острое", "острый", "острая", "неострое", "без", "кухня", "кухню", "чтобы", "быть", "будет", "на", "и", "или", "казахская", "казахской", "казах", "қазақ", "qazaq", "kazakh", "узбекская", "узбек", "өзбек", "турецкая", "турец", "түрік", "паназиатская", "азиатская", "фастфуд", "кофейня", "выпечка", "spicy", "ashchy", "aschy", "двоих", "троих"]);
 const KZ_STOP = new Set(["маған", "бізге", "біз", "адам", "адамға", "теңге", "ұсыншы", "керек", "қалаймын", "өтінемін", "қандай", "тамақ", "ас", "ащы", "емес", "болмасын"]);
 
 function extractBudget(text) {
   const value = String(text || "");
   const patterns = [
-    /(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім)\\s*([\\d\\s.,]+)/i,
-    /(\\d[\\d\\s]{0,8})\\s*(?:тг|тенге|₸|kzt)/i
+    /(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім)\s*([\d\s.,]+)/i,
+    /(\d[\d\s]{0,8})\s*(?:тг|тенге|₸|kzt)/i
   ];
   for (const pattern of patterns) {
     const match = value.match(pattern);
     if (match) {
-      const amount = Number(String(match[1]).replace(/[^\\d]/g, ""));
+      const amount = Number(String(match[1]).replace(/[^\d]/g, ""));
       if (Number.isFinite(amount)) return amount;
     }
   }
@@ -27,7 +27,7 @@ function extractBudget(text) {
 
 function extractPeople(text) {
   const value = String(text || "").toLowerCase();
-  const match = value.match(/(\\d+)\\s*(?:чел(?:овек)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?)/i);
+  const match = value.match(/(\d+)\s*(?:чел(?:овек)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?)/i);
   if (match) return Math.max(1, Math.min(30, Number(match[1])));
   if (/на двоих|для двоих|екеумізге|екі адамға|екі кісіге|2 адам/i.test(value)) return 2;
   if (/на троих|үш адамға|үшеумізге/i.test(value)) return 3;
@@ -55,10 +55,10 @@ function extractCuisine(text) {
 
 function extractQuery(text) {
   let value = String(text || "").toLowerCase();
-  value = value.replace(/(?:до|бюджет|на сумму|не более|шамамен|дейін)\\s*[\\d\\s.,]+/gi, " ");
-  value = value.replace(/\\d[\\d\\s]{0,8}\\s*(?:тг|тенге|₸|kzt)/gi, " ");
-  value = value.replace(/\\d+\\s*(?:чел(?:овек)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?)/gi, " ");
-  const terms = value.split(/[^\\p{L}\\p{N}]+/u).filter((word) => word.length > 2 && !RU_STOP.has(word) && !KZ_STOP.has(word));
+  value = value.replace(/(?:до|бюджет|на сумму|не более|шамамен|дейін)\s*[\d\s.,]+/gi, " ");
+  value = value.replace(/\d[\d\s]{0,8}\s*(?:тг|тенге|₸|kzt)/gi, " ");
+  value = value.replace(/\d+\s*(?:чел(?:овек)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?)/gi, " ");
+  const terms = value.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2 && !RU_STOP.has(word) && !KZ_STOP.has(word));
   return terms.join(" ").slice(0, 120);
 }
 
@@ -124,7 +124,7 @@ function formatCart(session) {
   return session.cart.map((entry, index) =>
     (index + 1) + ". " + entry.quantity + " × " + entry.item.name + " — " +
     (entry.quantity * entry.item.price_kzt).toLocaleString("ru-RU") + " ₸"
-  ).join("\\n");
+  ).join("\n");
 }
 function cartTotal(session) {
   return session.cart.reduce((sum, entry) => sum + entry.quantity * Number(entry.item.price_kzt), 0);
@@ -171,9 +171,9 @@ export async function handleMessage(rawMessage, session = {}) {
     session.time = message;
     session.step = "awaiting_confirm";
     return {
-      reply: "Проверьте заказ:\\n" + formatCart(session) + "\\nИтого по меню: " + cartTotal(session).toLocaleString("ru-RU") +
-        " ₸\\nПолучение: " + session.fulfillment + (session.address ? "\\nАдрес: " + session.address : "") +
-        "\\nВремя: " + session.time + "\\n\\nПодтверждаете? Напишите «Да» или «Отмена». Итоговую стоимость и наличие подтвердит оператор."
+      reply: "Проверьте заказ:\n" + formatCart(session) + "\nИтого по меню: " + cartTotal(session).toLocaleString("ru-RU") +
+        " ₸\nПолучение: " + session.fulfillment + (session.address ? "\nАдрес: " + session.address : "") +
+        "\nВремя: " + session.time + "\n\nПодтверждаете? Напишите «Да» или «Отмена». Итоговую стоимость и наличие подтвердит оператор."
     };
   }
 
@@ -215,25 +215,25 @@ export async function handleMessage(rawMessage, session = {}) {
   if (/адрес|где находит|мекенжай/i.test(lower)) {
     return { reply: getRestaurants().map((restaurant) =>
       "• " + restaurant.name + " — " + restaurant.branches.map((branch) => branch.address + " (" + branch.opens + "–" + branch.closes + ")").join("; ")
-    ).join("\\n") };
+    ).join("\n") };
   }
 
   if (/доставк|жеткіз|курьер/i.test(lower)) return { reply: formatDeliveryRules() };
 
-  const orderMatch = message.match(/(?:беру|добавь|добавить|хочу взять|закажу|маған)\\s+(.+)/i);
+  const orderMatch = message.match(/(?:беру|добавь|добавить|хочу взять|закажу|маған)\s+(.+)/i);
   if (orderMatch) {
-    const requested = orderMatch[1].replace(/\\s+(?:\\d+)\\s*(?:шт|штук|дана)?$/i, "").trim();
-    const quantityMatch = message.match(/(\\d+)\\s*(?:шт|штук|дана)/i);
+    const requested = orderMatch[1].replace(/\s+(?:\d+)\s*(?:шт|штук|дана)?$/i, "").trim();
+    const quantityMatch = message.match(/(\d+)\s*(?:шт|штук|дана)/i);
     const item = findMenuItem(requested);
     if (!item) return { reply: "Не смог однозначно найти это блюдо в меню. Напишите точное название или попросите показать варианты." };
     addToCart(session, item, quantityMatch ? Number(quantityMatch[1]) : 1);
-    return { reply: "Добавил: " + item.name + " — " + Number(item.price_kzt).toLocaleString("ru-RU") + " ₸.\\nВ корзине:\\n" + formatCart(session) + "\\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸. Напишите «Оформить заказ», когда будете готовы." };
+    return { reply: "Добавил: " + item.name + " — " + Number(item.price_kzt).toLocaleString("ru-RU") + " ₸.\nВ корзине:\n" + formatCart(session) + "\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸. Напишите «Оформить заказ», когда будете готовы." };
   }
 
   if (/оформить заказ|перейти к заказу|корзина|checkout/i.test(lower)) {
     if (!session.cart.length) return { reply: "Корзина пока пуста. Сначала выберите блюдо: напишите «Беру [название блюда]»." };
     session.step = "awaiting_fulfillment";
-    return { reply: "В корзине:\\n" + formatCart(session) + "\\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸.\\nВыберите получение: доставка или самовывоз?" };
+    return { reply: "В корзине:\n" + formatCart(session) + "\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸.\nВыберите получение: доставка или самовывоз?" };
   }
 
   const intent = await parseIntent(message);
@@ -256,9 +256,9 @@ export async function handleMessage(rawMessage, session = {}) {
 
   session.lastResults = results;
   const header = intent.cuisine ? "Подобрал варианты: " : "Нашёл в меню: ";
-  let reply = header + "\\n" + results.map(formatItem).join("\\n");
-  if (intent.people && intent.people > 1) reply += "\\n\\nНасколько я вижу по меню, есть комбо и отдельные блюда. Количество порций в наборах нужно подтвердить у оператора — не буду предполагать, что одного набора хватит на всех.";
-  if (intent.spicy === false) reply += "\\n\\nПоказаны позиции с отметкой «неострое». У некоторых блюд острый перец подаётся отдельно — проверьте примечание у оператора.";
-  reply += "\\n\\nЧтобы добавить позицию, напишите «Беру [точное название]». Для оформления — «Оформить заказ».";
+  let reply = header + "\n" + results.map(formatItem).join("\n");
+  if (intent.people && intent.people > 1) reply += "\n\nНасколько я вижу по меню, есть комбо и отдельные блюда. Количество порций в наборах нужно подтвердить у оператора — не буду предполагать, что одного набора хватит на всех.";
+  if (intent.spicy === false) reply += "\n\nПоказаны позиции с отметкой «неострое». У некоторых блюд острый перец подаётся отдельно — проверьте примечание у оператора.";
+  reply += "\n\nЧтобы добавить позицию, напишите «Беру [точное название]». Для оформления — «Оформить заказ».";
   return { reply, results };
 }
