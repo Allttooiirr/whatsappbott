@@ -22,18 +22,12 @@ const KZ_STOP = new Set([
 
 function extractBudget(text) {
   const value = String(text || "");
-  const patterns = [
-    /(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім|byudzhet)\s*([\d\s.,]+)/i,
-    /(\d[\d\s]{0,8})\s*(?:тг|тенге|₸|kzt|tg|tenge)/i
-  ];
-  for (const pattern of patterns) {
-    const match = value.match(pattern);
-    if (match) {
-      const amount = Number(String(match[1]).replace(/[^\d]/g, ""));
-      if (Number.isFinite(amount)) return amount;
-    }
-  }
-  return null;
+  const explicit = value.match(/(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім|byudzhet)[^\d]{0,20}(\d[\d\s.,]*)/i);
+  const withCurrency = value.match(/(\d[\d\s.,]*)\s*(?:тг|тенге|₸|kzt|tg|tenge)/i);
+  const match = explicit || withCurrency;
+  if (!match) return null;
+  const amount = Number(String(match[1]).replace(/[^\d]/g, ""));
+  return Number.isFinite(amount) ? amount : null;
 }
 
 function extractPeople(text) {
@@ -66,7 +60,7 @@ function extractCuisine(text) {
 
 function extractQuery(text) {
   let value = String(text || "").toLowerCase();
-  value = value.replace(/(?:до|бюджет|на сумму|не более|шамамен|дейін|byudzhet)\s*[\d\s.,]+/gi, " ");
+  value = value.replace(/(?:до|бюджет|на сумму|не более|шамамен|дейін|byudzhet)[^\d]{0,20}\d[\d\s.,]*/gi, " ");
   value = value.replace(/\d[\d\s]{0,8}\s*(?:тг|тенге|₸|kzt|tg|tenge)/gi, " ");
   value = value.replace(/\d+\s*(?:чел(?:овек(?:а|ов)?)?|гост(?:ей|я)?|персон(?:ы)?|адам(?:ға)?|adamga)/gi, " ");
   const terms = value.split(/[^\p{L}\p{N}]+/u)
