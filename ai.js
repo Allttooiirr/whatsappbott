@@ -191,6 +191,15 @@ export async function handleMessage(rawMessage, session = {}) {
     };
   }
 
+  if (session.step && session.step !== "handoff" && /^(отмена|отменить|cancel|жоқ)[!. ]*$/i.test(message)) {
+    session.step = null;
+    session.cart = [];
+    session.fulfillment = "";
+    session.address = "";
+    session.time = "";
+    return { reply: "Оформление отменено. Могу подобрать другие блюда." };
+  }
+
   if (isOperatorRequest(lower)) {
     session.step = "handoff";
     return {
@@ -281,10 +290,6 @@ export async function handleMessage(rawMessage, session = {}) {
     return { reply: "Подтвердите заказ сообщением «Да» или отмените словом «Отмена»." };
   }
 
-  if (session.step === "handoff") {
-    return { reply: "Ваш запрос ожидает оператора. Для нового подбора напишите «Начать заново»." };
-  }
-
   if (/начать заново|сбросить|restart/i.test(lower)) {
     session.step = null;
     session.cart = [];
@@ -293,6 +298,14 @@ export async function handleMessage(rawMessage, session = {}) {
     session.address = "";
     session.time = "";
     return { reply: "Начнём заново! Что предпочитаете: кухня, бюджет, количество человек или конкретное блюдо?" };
+  }
+
+  if (session.step === "handoff") {
+    return { reply: "Ваш запрос ожидает оператора. Для нового подбора напишите «Начать заново»." };
+  }
+
+  if (/^(привет|здравствуйте|добрый день|добрый вечер|сәлем|салем|hello|hi)[!. ]*$/i.test(lower)) {
+    return { reply: "Здравствуйте! Подберу блюда из меню MK Family. Напишите кухню, бюджет, количество гостей и предпочтение по остроте." };
   }
 
   if (/время работы|часы работы|когда откры|жұмыс уақыты|ашылу уақыты/i.test(lower)) {
