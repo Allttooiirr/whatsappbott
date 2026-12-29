@@ -510,8 +510,11 @@ export async function handleMessage(rawMessage, session = {}) {
     const previous = session.pendingIntent || {};
     const parsedReply = await parseIntent(message);
     const plainNumber = message.match(/^\s*(\d[\d\s.,]*)\s*(?:₸|тг|тенге|kzt)?\s*$/i);
+    const thousands = message.match(/(\d+(?:[.,]\d+)?)\s*(?:тыс(?:яч)?|к)\b/i);
     const peopleOnly = message.match(/^\s*(\d{1,2})\s*$/);
-    const budgetFromReply = parsedReply.budget ?? (plainNumber ? Number(plainNumber[1].replace(/[^\d]/g, "")) : null);
+    const budgetFromReply = parsedReply.budget ??
+      (plainNumber ? Number(plainNumber[1].replace(/[^\d]/g, "")) : null) ??
+      (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null);
     const peopleFromReply = parsedReply.people ?? (peopleOnly ? Number(peopleOnly[1]) : null);
     intent = {
       ...previous,
