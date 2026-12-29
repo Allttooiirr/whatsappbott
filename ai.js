@@ -124,8 +124,11 @@ async function parseIntent(message) {
       { temperature: 0, json: true }
     );
     const raw = JSON.parse(parsed);
-    const budget = raw.budget === null || raw.budget === undefined ? fallback.budget : Number(raw.budget);
-    const people = raw.people === null || raw.people === undefined ? fallback.people : Number(raw.people);
+    // Explicit numeric facts extracted from the user's text always outrank model guesses.
+    const budget = fallback.budget !== null ? fallback.budget :
+      (raw.budget === null || raw.budget === undefined ? null : Number(raw.budget));
+    const people = fallback.people !== null ? fallback.people :
+      (raw.people === null || raw.people === undefined ? null : Number(raw.people));
     return {
       cuisine: fallback.cuisine || "",
       query: fallback.query || (typeof raw.query === "string" && raw.query.length < 120 ? raw.query.replace(/[^\p{L}\p{N}\s-]/gu, " ").trim().slice(0, 80) : ""),
