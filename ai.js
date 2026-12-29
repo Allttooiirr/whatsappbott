@@ -1,12 +1,13 @@
 import OpenAI from "openai";
 import {
-  recommend, searchMenu, findMenuItem, formatItem, getRestaurants,
-  getDeliveryRules, formatDeliveryRules, findCuisineRestaurant
+  recommend, findMenuItem, formatItem, getRestaurants,
+  getDeliveryRules, formatDeliveryRules, getRestaurantAvailability,
+  getDeliveryAvailability, getAktobeMinutes
 } from "./menu-engine.js";
 
 const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
 
-const RU_STOP = new Set(["мне", "нам", "нас", "хочу", "можно", "пожалуйста", "посоветуй", "подбери", "что", "есть", "для", "человек", "человека", "чел", "тенге", "тг", "бюджет", "до", "не", "острое", "острый", "острая", "неострое", "без", "кухня", "кухню", "чтобы", "быть", "будет", "на", "и", "или", "казахская", "казахской", "казах", "қазақ", "qazaq", "kazakh", "узбекская", "узбек", "өзбек", "турецкая", "турец", "түрік", "паназиатская", "азиатская", "фастфуд", "кофейня", "выпечка", "spicy", "ashchy", "aschy", "двоих", "троих"]);
+const RU_STOP = new Set(["мне", "нам", "нас", "хочу", "можно", "пожалуйста", "посоветуй", "подбери", "что", "есть", "для", "человек", "человека", "чел", "тенге", "тг", "бюджет", "до", "не", "острое", "острый", "острая", "неострое", "без", "кухня", "кухню", "чтобы", "быть", "будет", "на", "и", "или", "казахская", "казахской", "казах", "қазақ", "qazaq", "kazakh", "узбекская", "узбек", "өзбек", "турецкая", "турец", "түрік", "паназиатская", "азиатская", "фастфуд", "кофейня", "выпечка", "spicy", "ashchy", "aschy", "двоих", "троих", "qazaqsha", "kazakhsha", "ush", "eki", "tamaq", "adamga", "ashchy", "aschy", "emes"]);
 const KZ_STOP = new Set(["маған", "бізге", "біз", "адам", "адамға", "теңге", "ұсыншы", "керек", "қалаймын", "өтінемін", "қандай", "тамақ", "ас", "ащы", "емес", "болмасын"]);
 
 function extractBudget(text) {
@@ -129,7 +130,38 @@ function formatCart(session) {
 function cartTotal(session) {
   return session.cart.reduce((sum, entry) => sum + entry.quantity * Number(entry.item.price_kzt), 0);
 }
-function addToCart(session, item, quantity = 1) {
+
+function makeOrder(session) {
+  return {
+    items: session.cart.map((entry) => ({ id: entry.item.id, name: entry.item.name, quantity: entry.quantity, unitPrice: entry.item.price_kzt })),
+    total: cartTotal(session),
+    fulfillment: session.fulfillment || "",
+    address: session.address || "",
+    time: session.time || ""
+  };
+}
+
+function parseLeadMinutes(text) {
+  const value = String(text || "").toLowerCase();
+  const relative = value.match(/через\\s+(\\d+)\\s*(минут|мин|час|часа|часов)/i);
+  if (relative) {
+    const amount = Number(relative[1]);
+    return /час/i.test(relative[2]) ? amount * 60 : amount;
+  }
+  const clock = value.match(/(?:к|на|в)\\s*(\\d{1,2})[:.](\\d{2})/i) || value.match(/^(\\d{1,2})[:.](\\d{2})$/);
+  if (clock) {
+    const target = Number(clock[1]) * 60 + Number(clock[2]);
+    const delta = (target - getAktobeMinutes() + 1440) % 1440;
+    return delta;
+  }
+  if (/сейчас|как можно скорее|побыстрее|asap/i.test(value)) return getDeliveryRules().min_minutes;
+  return null;
+}
+
+function hoursText(status) {
+  return status.hours.map((branch) => branch.opens + "–" + branch.closes + " (" + branch.address + ")").join("; ");
+}
+\nfunction addToCart(session, item, quantity = 1) {
   const existing = session.cart.find((entry) => entry.item.id === item.id);
   if (existing) existing.quantity = Math.min(20, existing.quantity + quantity);
   else session.cart.push({ item, quantity: Math.max(1, Math.min(20, quantity)) });
@@ -212,7 +244,7 @@ export async function handleMessage(rawMessage, session = {}) {
     return { reply: "Начнём заново! Что предпочитаете: кухня, бюджет, количество человек или конкретное блюдо?" };
   }
 
-  if (/адрес|где находит|мекенжай/i.test(lower)) {
+  if (/время работы|часы работы|когда откры|жұмыс уақыты|ашылу уақыты/i.test(lower)) {\n    return { reply: getRestaurants().map((restaurant) => "• " + restaurant.name + " — " + restaurant.branches.map((branch) => branch.opens + "–" + branch.closes).join("; ")).join("\\n") };\n  }\n\n  if (/адрес|где находит|мекенжай/i.test(lower)) {
     return { reply: getRestaurants().map((restaurant) =>
       "• " + restaurant.name + " — " + restaurant.branches.map((branch) => branch.address + " (" + branch.opens + "–" + branch.closes + ")").join("; ")
     ).join("\n") };
@@ -226,11 +258,11 @@ export async function handleMessage(rawMessage, session = {}) {
     const quantityMatch = message.match(/(\d+)\s*(?:шт|штук|дана)/i);
     const item = findMenuItem(requested);
     if (!item) return { reply: "Не смог однозначно найти это блюдо в меню. Напишите точное название или попросите показать варианты." };
-    addToCart(session, item, quantityMatch ? Number(quantityMatch[1]) : 1);
+    if (session.cart.length && session.cart[0].item.restaurant !== item.restaurant) {\n      return { reply: "В одной заявке можно собрать блюда только из одного ресторана. Завершите текущий заказ или начните новый для " + item.restaurant + "." };\n    }\n    addToCart(session, item, quantityMatch ? Number(quantityMatch[1]) : 1);
     return { reply: "Добавил: " + item.name + " — " + Number(item.price_kzt).toLocaleString("ru-RU") + " ₸.\nВ корзине:\n" + formatCart(session) + "\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸. Напишите «Оформить заказ», когда будете готовы." };
   }
 
-  if (/оформить заказ|перейти к заказу|корзина|checkout/i.test(lower)) {
+  if (/оформить заказ|перейти к заказу|корзина|checkout/i.test(lower) || /хочу оформить заказ|тапсырыс бергім келеді/i.test(lower)) {
     if (!session.cart.length) return { reply: "Корзина пока пуста. Сначала выберите блюдо: напишите «Беру [название блюда]»." };
     session.step = "awaiting_fulfillment";
     return { reply: "В корзине:\n" + formatCart(session) + "\nИтого: " + cartTotal(session).toLocaleString("ru-RU") + " ₸.\nВыберите получение: доставка или самовывоз?" };
