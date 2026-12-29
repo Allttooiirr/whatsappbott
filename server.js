@@ -79,6 +79,38 @@ async function sendWhatsAppText(to, body) {
   return true;
 }
 
+async function sendVonageText(to, body) {
+  const apiKey = process.env.VONAGE_API_KEY;
+  const apiSecret = process.env.VONAGE_API_SECRET;
+  const sender = process.env.VONAGE_WHATSAPP_NUMBER;
+  if (!apiKey || !apiSecret || !sender) {
+    console.error("Vonage credentials missing: set VONAGE_API_KEY, VONAGE_API_SECRET and VONAGE_WHATSAPP_NUMBER.");
+    return false;
+  }
+  const endpoint = process.env.VONAGE_MESSAGES_URL || "https://messages-sandbox.nexmo.com/v1/messages";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(apiKey + ":" + apiSecret).toString("base64"),
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify({
+      channel: "whatsapp",
+      message_type: "text",
+      to: String(to).replace(/^\\+/, ""),
+      from: String(sender).replace(/^\\+/, ""),
+      text: String(body).slice(0, 3000)
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error("Vonage send failed:", response.status, JSON.stringify(data));
+    return false;
+  }
+  return true;
+}
+
 async function notifyOperator(from, order) {
   const operator = process.env.OPERATOR_WHATSAPP_NUMBER;
   const lines = order?.items?.map((item) => "- " + item.quantity + " x " + item.name + " (" + item.unitPrice + " ₸)") || [];
@@ -135,6 +167,49 @@ async function processWebhook(body) {
     }
   }
 }
+
+app.post("/webhooks/inbound-message", (req, res) => {
+  const body = req.body || {};
+  // Acknowledge quickly; Vonage retries callbacks that do not receive 200/204.
+  res.sendStatus(200);
+  (async () => {
+    const messageId = body.message_uuid || body.message?.id;
+    if (messageId && processedMessages.has(messageId)) return;
+    if (messageId) {
+      processedMessages.set(messageId, Date.now());
+      if (processedMessages.size > 10000) processedMessages.delete(processedMessages.keys().next().value);
+    }
+    const from = typeof body.from === "string" ? body.from : body.from?.number;
+    const text = body.text || body.message?.content?.text || body.message?.text || "";
+    if (!from || !text || (body.channel && body.channel !== "whatsapp")) {
+      console.warn("Ignored unsupported Vonage inbound payload:", JSON.stringify({ channel: body.channel, message_type: body.message_type }));
+      return;
+    }
+    const result = await handleMessage(String(text).slice(0, 1500), getSession("wa:" + from));
+    await sendVonageText(from, result.reply);
+    if (result.handoff) {
+      console.log("VONAGE OPERATOR HANDOFF", JSON.stringify({ from, order: result.order || null }));
+      const operator = process.env.OPERATOR_WHATSAPP_NUMBER;
+      if (operator) {
+        const lines = result.order?.items?.map((item) => "- " + item.quantity + " x " + item.name + " (" + item.unitPrice + " ₸)") || [];
+        const note = "Новая заявка MK Family\\nКлиент: " + from + "\\n" + lines.join("\\n") +
+          "\\nИтого: " + (result.order?.total || 0) + " ₸\\nПолучение: " + (result.order?.fulfillment || "не указано") +
+          "\\nАдрес: " + (result.order?.address || "не указан") + "\\nВремя: " + (result.order?.time || "не указано");
+        await sendVonageText(operator, note);
+      }
+    }
+  })().catch((error) => console.error("Vonage inbound processing error:", error));
+});
+
+app.post("/webhooks/message-status", (req, res) => {
+  const body = req.body || {};
+  console.log("Vonage message status:", JSON.stringify({
+    message_uuid: body.message_uuid || body.message?.id || null,
+    status: body.status || body.message_status || "unknown",
+    timestamp: body.timestamp || null
+  }));
+  res.sendStatus(200);
+});
 
 app.post("/webhook", (req, res) => {
   if (!verifyMetaSignature(req)) return res.sendStatus(401);
