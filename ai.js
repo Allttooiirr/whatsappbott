@@ -53,13 +53,15 @@ const KZ_STOP = new Set([
 ]);
 
 function extractBudget(text) {
-  const value = String(text || "");
-  const explicit = value.match(/(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім|byudzhet)[^\d]{0,20}(\d[\d\s.,]*)/i);
-  const withCurrency = value.match(/(\d[\d\s.,]*)\s*(?:тг|тенге|₸|kzt|tg|tenge)/i);
+  const value = String(text || "").toLowerCase();
+  const explicit = value.match(/(?:до|бюджет|на сумму|не более|шамамен|дейін|бюджетім|byudzhet)[^\d]{0,24}(\d[\d\s.,]*)\s*(тыс(?:яч)?|к)?/i);
+  const withCurrency = value.match(/(\d[\d\s.,]*)\s*(тыс(?:яч)?|к)?\s*(?:тг|тенге|₸|kzt|tg|tenge)/i);
   const match = explicit || withCurrency;
   if (!match) return null;
-  const amount = Number(String(match[1]).replace(/[^\d]/g, ""));
-  return Number.isFinite(amount) ? amount : null;
+  const raw = Number(String(match[1]).replace(/[^\d]/g, ""));
+  const multiplier = /^(тыс|тысяч|к)/i.test(match[2] || "") ? 1000 : 1;
+  const amount = raw * multiplier;
+  return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
 function extractPeople(text) {
@@ -68,6 +70,8 @@ function extractPeople(text) {
   if (match) return Math.max(1, Math.min(30, Number(match[1])));
   if (/на двоих|для двоих|екеумізге|екі адамға|екі кісіге|2 адам|eki adamga/i.test(value)) return 2;
   if (/на троих|үш адамға|үшеумізге|ush adamga/i.test(value)) return 3;
+  if (/на четверых|төртеуімізге|төрт адамға/i.test(value)) return 4;
+  if (/на пятерых|бесеумізге|бес адамға/i.test(value)) return 5;
   return null;
 }
 
@@ -123,8 +127,8 @@ async function parseIntent(message) {
     const budget = raw.budget === null || raw.budget === undefined ? fallback.budget : Number(raw.budget);
     const people = raw.people === null || raw.people === undefined ? fallback.people : Number(raw.people);
     return {
-      cuisine: typeof raw.cuisine === "string" && raw.cuisine.length < 60 ? (raw.cuisine || fallback.cuisine) : fallback.cuisine,
-      query: typeof raw.query === "string" && raw.query.length < 120 ? (raw.query || fallback.query) : fallback.query,
+      cuisine: fallback.cuisine || "",
+      query: fallback.query || (typeof raw.query === "string" && raw.query.length < 120 ? raw.query.replace(/[^\p{L}\p{N}\s-]/gu, " ").trim().slice(0, 80) : ""),
       budget: Number.isFinite(budget) && budget >= 0 ? budget : fallback.budget,
       people: Number.isInteger(people) && people >= 1 && people <= 30 ? people : fallback.people,
       spicy: typeof raw.spicy === "boolean" ? raw.spicy : fallback.spicy
@@ -316,7 +320,7 @@ export async function handleMessage(rawMessage, session = {}) {
     const numeric = message.match(/^\s*(\d[\d\s.,]*)\s*(?:₸|тг|тенге|kzt)?\s*$/i);
     const thousands = message.match(/(\d+(?:[.,]\d+)?)\s*(?:тыс(?:яч)?|к)\b/i);
     const budget = extractBudget(message) ??
-      (numeric ? Number(numeric[1].replace(/[^\\d]/g, "")) : null) ??
+      (numeric ? Number(numeric[1].replace(/[^\d]/g, "")) : null) ??
       (thousands ? Math.round(Number(thousands[1].replace(",", ".")) * 1000) : null);
     if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) {
       return { reply: "Укажите положительную сумму бюджета или напишите «без ограничений»." };
